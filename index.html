@@ -585,7 +585,7 @@ body:not(.player) .pl-only{display:none!important}
 
     <details class="card"><summary>Play with your players</summary><ol>
       <li>Open your tale on <b>The Tale</b> tab and tap <b>Open the table to players</b>.</li>
-      <li><b>On the web version</b> (outside Claude) you get a six-letter <b>table code</b>, a join link and a QR code. Players open the same page, tap <b>Join a game</b> on Home and type the code. Keep your page open while you play, because players connect straight to your device. The steps below about the Share menu apply to the Claude version.</li>
+      <li><b>On the web version</b> (outside Claude) you get a six-letter <b>table code</b>, a join link and a QR code. Players open the same page, tap <b>Join a game</b> on Home and type the code. Keep your page open while you play. Messages travel through a free public relay, so anyone who learned your table code could look in; close the table when you finish. The steps below about the Share menu apply to the Claude version.</li>
       <li>Share this page from the Share menu. Invite players as <b>Contributors</b> so they can send actions and track their own sheets. Viewers can only watch.</li>
       <li>Once the table is open, a <b>QR code</b> appears in the Players' table card. Players sitting with you can scan it with a phone camera to open the game. The card also lists who has connected.</li>
       <li>Each player opens the link, chooses their character and gets their own screen: the revealed story, their sheet, the party, turn order and the map.</li>
@@ -951,7 +951,7 @@ const xpReady=ch=>ch.lvl<20&&(+ch.xp||0)>=XPT[ch.lvl];
 function levelUp(ch){const hd=CL[ch.cls][0],g=Math.max(1,Math.floor(hd/2)+1+mod(ch.st.con));ch.lvl++;ch.maxhp+=g;ch.hp+=g;ch.feats.forEach(f=>{if(f.n==='Focus Points')f.m=ch.lvl});toast(`${ch.name} reaches level ${ch.lvl}! +${g} max HP${CL[ch.cls][3]?' and new spell slots':''}. Check new features and spells.`)}
 const slotLine=p=>slotsFor(p).map((m,i)=>m?`${ORD[i+1]} ${m-(p.spells.used[i]||0)}/${m}`:'').filter(Boolean).join(' · ');
 function linkOf(c,id){const pl=Object.values(plays).find(p=>p.tid===c.id&&p.pc===id);if(!pl)return null;const seen=new Set(c.seen||[]);return{roll:pl.roll,at:pl.live?.at||0,wait:(pl.actions||[]).filter(a=>a?.id&&!seen.has(a.id)).length}}
-const peerNames=()=>(peers||[]).map(p=>String(p?.state?.name||p?.presence?.name||p?.data?.name||''));
+const peerNames=()=>WEB&&cur?Object.keys(seenAt).filter(u=>Date.now()-seenAt[u]<70000).map(u=>cur.party.find(q=>q.id===plays[u]?.pc)?.name||''):(peers||[]).map(p=>String(p?.state?.name||p?.presence?.name||p?.data?.name||''));
 function renderTracker(){const c=cur,el=$('#tracker');if(!c||!el)return;const ae=document.activeElement,xpv=$('#xp-amt')?.value||'',foc=ae?.id==='xp-amt',on=peerNames();
  el.innerHTML=`<div class="row" style="justify-content:space-between"><h3 style="margin:0">Live tracker</h3><span class="row"><input id="xp-amt" type="number" inputmode="numeric" min="0" placeholder="XP" aria-label="XP to award" style="width:96px"><button type="button" data-tk="xp">Award XP to all</button></span></div>
  <p class="note" style="margin:8px 0 4px">${c.shared?'Linked players update their own hit points, spell slots, feature uses, hit dice and conditions, and you see each change here as it happens. Your own edits reach them too.':'Everything the story needs at a glance. Open the table to players on The Tale tab and their own changes will appear here live.'}</p>
@@ -1586,46 +1586,47 @@ $('#botbtn').addEventListener('click',botOpen);if(LS.get('qd-bot',0))$('#botbtn'
 $('#botx').addEventListener('click',()=>{document.body.classList.remove('botopen');$('#bot').hidden=true;$('#botbtn').hidden=false;tourI=-1;unspot()});
 $('#botform').addEventListener('submit',e=>{e.preventDefault();const v=$('#bot-in').value;$('#bot-in').value='';botAsk(v)});
 
-/* ---------- web linking: players join the DM by table code (outside Claude) ---------- */
-const WEB=!CLD?.use;let peer=null,conns=new Map(),hostId='',hostState='',pconn=null,joinCode='',retryT=0;
-const joinUrl=c=>`${location.origin}${location.pathname}?join=${c.code}`;
-function loadPeer(){return new Promise((res,rej)=>{if(window.Peer)return res();const sc=document.createElement('script');sc.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';sc.onload=()=>res();sc.onerror=()=>rej({message:'The connection library could not load. Check your internet and try again.'});document.head.append(sc)})}
-function closePeer(){try{peer?.destroy()}catch{}peer=null;conns=new Map();hostId='';hostState=''}
-function webSend(m){try{if(pconn?.open)pconn.send(m)}catch{}}
-function webBroadcast(c){if(!peer||c.id!==hostId)return;const b=tableBody(c);conns.forEach(cn=>{try{cn.open&&cn.send({t:'table',table:b})}catch{}})}
-async function hostTable(c){if(peer&&hostId===c.id)return;closePeer();hostId=c.id;hostState='connecting';if(!c.code){c.code=Array.from({length:6},()=>pick('ABCDEFGHJKLMNPQRSTUVWXYZ23456789')).join('');save(c,1)}
- try{await loadPeer()}catch(e){hostState='failed';toast(e.message);return renderTale()}
- peer=new Peer('hq-'+c.code.toLowerCase());
- peer.on('open',()=>{hostState='open';if(location.hash==='#tale')renderShare()});
- peer.on('disconnected',()=>{try{peer.reconnect()}catch{}});
- peer.on('error',e=>{if(e.type==='unavailable-id'){hostState='taken';toast('This table is already open in another tab or device. Close it there first.')}else if(e.type!=='peer-unavailable'){hostState=hostState==='open'?'open':'failed';toast('Table connection problem. Check your internet.')}if(location.hash==='#tale')renderShare()});
- peer.on('connection',cn=>{cn.on('open',()=>{conns.set(cn.peer,cn);const t=camps[hostId];if(t?.shared)cn.send({t:'table',table:tableBody(t)});if(location.hash==='#tale')renderShare()});
-  cn.on('data',d=>{if(!d||typeof d!=='object')return;if(d.t==='play'&&typeof d.uid==='string'&&d.play&&typeof d.play==='object'){const uid=d.uid.slice(0,40);cn.uid=uid;plays[uid]=d.play;applyPlays();if(location.hash==='#tale')renderShare()}
-   if(d.t==='roll'&&d.roll){onRoll(d.roll);conns.forEach(o=>{if(o!==cn)try{o.open&&o.send({t:'roll',roll:d.roll})}catch{}})}});
-  cn.on('close',()=>{conns.delete(cn.peer);if(location.hash==='#tale')renderShare()})})}
+/* ---------- web linking: players join the DM by table code (outside Claude), relayed over public MQTT brokers ---------- */
+const WEB=!CLD?.use,BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+let mq=[],hostId='',hostState='',joinCode='',seenAt={},rollSeen=new Set(),hbT=0,waitT=0;
+const joinUrl=c=>`${location.origin}${location.pathname}?join=${c.code}`,topic=code=>`hq1/${String(code).toLowerCase()}/`;
+function loadMq(){return new Promise((res,rej)=>{if(window.mqtt)return res();const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.1/mqtt.min.js';sc.onload=()=>res();sc.onerror=()=>rej({message:'The connection library could not load. Check your internet and try again.'});document.head.append(sc)})}
+function mqClose(){mq.forEach(c=>{try{c.end(true)}catch{}});mq=[];clearInterval(hbT)}
+function mqOpen(onConnect,onMsg){mqClose();mq=BROKERS.map(u=>{const c=mqtt.connect(u,{clientId:'hq'+rid()+rid(),clean:true,reconnectPeriod:4000,connectTimeout:12000,keepalive:30});c.on('connect',()=>onConnect(c));c.on('message',(t,pl)=>{let d;try{d=JSON.parse(pl.toString())}catch{return}if(d&&typeof d==='object')onMsg(t,d)});c.on('error',()=>{});return c})}
+function mqPub(t,o,retain){const m=JSON.stringify(o);let n=0;mq.forEach(c=>{if(c.connected){c.publish(t,m,{qos:retain?1:0,retain:!!retain});n++}});return n}
+const mqUp=()=>mq.some(c=>c.connected);
+function gotRoll(r){if(!r||typeof r!=='object'||!r.id||rollSeen.has(r.id)||r.from===me)return;rollSeen.add(r.id);if(rollSeen.size>200)rollSeen=new Set([...rollSeen].slice(-80));onRoll(r)}
+function webSend(m){if(!joinCode)return;const T=topic(joinCode);if(m.t==='play')mqPub(T+'play/'+me,{play:m.play});if(m.t==='roll')mqPub(T+'roll',{roll:{...m.roll,id:rid(),from:me}})}
+function webBroadcast(c){if(c.id!==hostId)return;mqPub(topic(c.code)+'table',tableBody(c),true)}
+async function hostTable(c){if(hostId===c.id&&mq.length)return;mqClose();hostId=c.id;hostState='connecting';seenAt={};if(!c.code){c.code=Array.from({length:6},()=>pick('ABCDEFGHJKLMNPQRSTUVWXYZ23456789')).join('');save(c,1)}
+ try{await loadMq()}catch(e){hostState='failed';toast(e.message);return renderTale()}
+ const T=topic(c.code),redraw=()=>{if(location.hash==='#tale'&&cur?.id===hostId)renderShare();if(location.hash==='#party'&&cur?.id===hostId)renderTracker()};
+ mqOpen(cl=>{hostState='open';cl.subscribe([T+'play/+',T+'roll']);const t=camps[hostId];if(t?.shared)cl.publish(T+'table',JSON.stringify(tableBody(t)),{qos:1,retain:true});redraw()},
+  (t,d)=>{if(t.startsWith(T+'play/')){const uid=t.slice((T+'play/').length).replace(/[^\w-]/g,'').slice(0,40);if(!uid)return;const fresh=!seenAt[uid]||Date.now()-seenAt[uid]>70000;seenAt[uid]=Date.now();const had=JSON.stringify(plays[uid]||null);if(d.play&&typeof d.play==='object'&&d.play.pc)plays[uid]=d.play;else if(!plays[uid])plays[uid]={};if(fresh||JSON.stringify(plays[uid])!==had){applyPlays();redraw()}}
+   else if(t===T+'roll')gotRoll(d.roll)});
+ setTimeout(()=>{if(hostId===c.id&&!mqUp()){hostState='failed';redraw()}},13000);hbT=setInterval(redraw,30000)}
 async function webTable(act){const c=cur;if(act==='open'){Object.values(camps).forEach(x=>{if(x.shared&&x!==c){x.shared=false;save(x,1)}});c.shared=true;c.turns.forEach(t=>{if(t.who==='gm')t.shown=true});save(c,1);await hostTable(c);toast('The table is open. Give your players the code or the link.')}
  else if(act==='copy'){try{await navigator.clipboard.writeText(joinUrl(c));toast('Join link copied. Send it to your players.')}catch{toast('Copying was refused. The link is shown in the card; press and hold to copy it.')}return}
- else{if(!await ask('Close the table? Players will be disconnected until you open it again.'))return;conns.forEach(cn=>{try{cn.send({t:'closed'})}catch{}});c.shared=false;save(c,1);setTimeout(closePeer,300)}renderTale()}
+ else{if(!await ask('Close the table? Players will be disconnected until you open it again.'))return;mqPub(topic(c.code)+'table',{closed:true,id:c.id,updated:Date.now()},true);c.shared=false;save(c,1);hostId='';setTimeout(mqClose,600)}renderTale()}
 function webShareHTML(c){if(!c.shared)return`<p class="note" style="margin-top:0">Run the game with your players on their own phones. Open the table to get a code and a link they can join with. You will see their hit points, spell slots and rolls as they play.</p><button type="button" class="pri" data-tb="open">Open the table to players</button>`;
- if(hostId!==c.id)hostTable(c);const names=[...conns.values()].map(cn=>{const pl=plays[cn.uid];return c.party.find(q=>q.id===pl?.pc)?.name||'A player choosing a character'});
+ if(hostId!==c.id)hostTable(c);const now=Date.now(),names=Object.keys(seenAt).filter(u=>now-seenAt[u]<70000).map(u=>c.party.find(q=>q.id===plays[u]?.pc)?.name||'Someone choosing a character');
  return`<p style="margin:0 0 4px" class="note">Table code</p><p style="font:700 34px Cinzel,serif;letter-spacing:.12em;margin:0 0 6px;color:#fff;text-shadow:0 0 14px var(--arc)">${esc(c.code||'')}</p>
- <p class="note" style="margin:0 0 8px">${hostState==='open'?'The table is open.':hostState==='taken'?'This table is open somewhere else.':hostState==='failed'?'The table could not connect. Check your internet.':'Opening the table…'} Players go to this page, tap Join a game and enter the code, or use the link or QR code below. Keep this page open while you play: players connect straight to this device.</p>
+ <p class="note" style="margin:0 0 8px">${hostState==='open'?'The table is open.':hostState==='failed'?'The table could not connect. Check your internet; it keeps trying.':'Opening the table…'} Players go to this page, tap Join a game and enter the code, or use the link or QR code below. Keep this page open while you play.</p>
  <p style="margin:0 0 10px"><b style="font-family:Cinzel,serif;color:var(--arc)">Connected (${names.length}):</b> ${esc(names.join(', ')||'nobody yet')}</p>
  <p class="note" style="overflow-wrap:anywhere;margin:0 0 8px">${esc(joinUrl(c))}</p>${qrSvg(joinUrl(c),'Players can point a phone camera at this code to join.')}
  <div class="f1"><label for="arv">New narration</label><select id="arv"><option value="0" ${!c.autoReveal?'selected':''}>Stays private until I reveal it</option><option value="1" ${c.autoReveal?'selected':''}>Is shown to players at once</option></select></div><div class="bar" style="margin-top:0"><button type="button" class="pri" data-tb="copy">Copy join link</button><button type="button" data-tb="close">Close the table</button></div>`}
-function webInit(){const j=(new URLSearchParams(location.search).get('join')||'').replace(/[^a-z0-9]/gi,'').toUpperCase().slice(0,8);
+function webInit(){$$('footer .wrap').forEach(f=>f.textContent='Haydn\'s Quill web version: your tales are kept in this browser only, and the AI storyteller is switched off here. Not affiliated with Wizards of the Coast; rules terms from SRD 5.2 under CC-BY-4.0.');
+ const j=(new URLSearchParams(location.search).get('join')||'').replace(/[^a-z0-9]/gi,'').toUpperCase().slice(0,8);
  if(!j){$('#joincard').hidden=false;const sh=Object.values(camps).filter(c=>c.shared).sort((a,b)=>(b.updated||0)-(a.updated||0))[0];if(sh)hostTable(sh);return}
  role='player';document.body.classList.add('player');joinCode=j;me=LS.get('qd-me','')||('w'+rid()+rid());LS.set('qd-me',me);const mp=LS.get('qd-myplay',null);if(mp&&typeof mp==='object')myPlay=mp;
  $('#p-wait').textContent=`Connecting to table ${j}…`;joinTable()}
-async function joinTable(){try{await loadPeer()}catch(e){$('#p-wait').textContent=e.message;return}
- const again=ms=>{clearTimeout(retryT);retryT=setTimeout(link,ms)};
- const link=()=>{if(!peer||peer.destroyed)return;if(peer.disconnected){try{peer.reconnect()}catch{}return again(3000)}if(pconn?.open)return;try{pconn?.close()}catch{}
-  pconn=peer.connect('hq-'+joinCode.toLowerCase(),{reliable:true});
-  pconn.on('open',()=>{if(myPlay.pc)webSend({t:'play',uid:me,play:myPlay});else webSend({t:'play',uid:me,play:{}})});
-  pconn.on('data',d=>{if(!d||typeof d!=='object')return;if(d.t==='table'&&d.table&&Array.isArray(d.table.party)){tbl=d.table;tables=[tbl];if(myPlay.tid&&myPlay.tid!==tbl.id)myPlay={};renderP()}if(d.t==='closed'){tbl=null;tables=[];renderP();$('#p-wait').textContent='Your Dungeon Master closed the table. This page will reconnect when it opens again.'}if(d.t==='roll'&&d.roll)onRoll(d.roll)});
-  pconn.on('close',()=>{if(tbl){tbl=null;tables=[];renderP();$('#p-wait').textContent='Connection to the table was lost. Trying again…'}again(3000)})};
- peer=new Peer();peer.on('open',link);peer.on('disconnected',()=>again(3000));
- peer.on('error',e=>{if(e.type==='peer-unavailable'){if(!tbl)$('#p-wait').textContent=`No table with the code ${joinCode} is open right now. Ask your Dungeon Master to open the table; this page keeps trying.`;again(5000)}else{if(!tbl)$('#p-wait').textContent='Could not reach the table. Check your internet; this page keeps trying.';again(6000)}})}
+async function joinTable(){try{await loadMq()}catch(e){$('#p-wait').textContent=e.message;return}
+ const T=topic(joinCode),hello=()=>mqPub(T+'play/'+me,{play:myPlay});
+ mqOpen(cl=>{cl.subscribe([T+'table',T+'roll']);hello();clearTimeout(waitT);waitT=setTimeout(()=>{if(!tbl)$('#p-wait').textContent=`No table with the code ${joinCode} is open right now. Ask your Dungeon Master to open the table; this page will connect by itself when they do.`},7000)},
+  (t,d)=>{if(t===T+'table'){if(d.closed){if(tbl&&(d.updated||0)<(tbl.updated||0))return;tbl=null;tables=[];renderP();$('#p-wait').textContent='Your Dungeon Master closed the table. This page will reconnect when it opens again.'}
+    else if(Array.isArray(d.party)&&(d.updated||0)>=(tbl?.updated||0)){const first=!tbl;tbl=d;tables=[d];if(myPlay.tid&&myPlay.tid!==d.id){myPlay={};LS.set('qd-myplay',myPlay)}renderP();if(first)hello()}}
+   else if(t===T+'roll')gotRoll(d.roll)});
+ hbT=setInterval(hello,25000);setTimeout(()=>{if(!mqUp()&&!tbl)$('#p-wait').textContent='Could not reach the table. Check your internet; this page keeps trying.'},13000)}
 $('#join-go').addEventListener('click',()=>{const v=$('#join-code').value.replace(/[^a-z0-9]/gi,'').toUpperCase();if(v.length<4)return toast('Type the table code your Dungeon Master gave you.');location.search='?join='+v});
 $('#join-code').addEventListener('keydown',e=>{if(e.key==='Enter')$('#join-go').click()});
 

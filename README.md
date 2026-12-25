@@ -26,9 +26,9 @@ The app is meant to be opened inside Claude as an artifact. The storyteller, sav
 
 Opened as a plain web page (the link above), the AI parts are off, but everything else works: sheets, dice, combat and live tracker, loot rolls, random maps and the quick lore tables. Data stays in that browser.
 
-**Playing together on the web version:** the Dungeon Master opens a tale in The Tale tab and taps *Open the table to players* to get a table code, a join link and a QR code. Players open the same page, tap *Join a game* and enter the code. Players connect straight to the DM's browser (WebRTC through PeerJS), so the DM's page must stay open.
+**Playing together on the web version:** the Dungeon Master opens a tale in The Tale tab and taps *Open the table to players* to get a table code, a join link and a QR code. Players open the same page, tap *Join a game* and enter the code. Messages are relayed through free public MQTT brokers (EMQX and HiveMQ), so it works on any network; the DM keeps their page open while playing. Anyone who learned a table code could look in on that table, so close the table when the session ends.
 
 ## Notes
 
-- No build step: `index.html` plus two images. Fonts load from Google Fonts, the QR code library from cdnjs and PeerJS from unpkg.
+- No build step: `index.html` plus two images. Fonts load from Google Fonts, the QR code library from cdnjs and MQTT.js from cdnjs.
 - Rules terms and classic magic item names come from the System Reference Document 5.2 by Wizards of the Coast, used under CC-BY-4.0. Not affiliated with Wizards of the Coast.
