@@ -26,7 +26,7 @@ The app is meant to be opened inside Claude as an artifact. The storyteller, sav
 
 Opened as a plain web page (the link above), the AI parts are off, but everything else works: sheets, dice, combat and live tracker, loot rolls, random maps and the quick lore tables. Data stays in that browser.
 
-**Playing together on the web version:** the Dungeon Master opens a tale in The Tale tab and taps *Open the table to players* to get a table code, a join link and a QR code. Players open the same page, tap *Join a game* and enter the code. Messages are relayed through free public MQTT brokers (EMQX and HiveMQ), so it works on any network; the DM keeps their page open while playing. Anyone who learned a table code could look in on that table, so close the table when the session ends.
+**Playing together on the web version:** the Dungeon Master opens a tale in The Tale tab and taps *Open the table to players* to get a table code, a join link and a QR code. Players open the same page, tap *Join a game* and enter the code. Messages are relayed through free public MQTT brokers (shiftr.io, Eclipse, EMQX and HiveMQ; it uses whichever it can reach), so it works on any network; the DM keeps their page open while playing. Anyone who learned a table code could look in on that table, so close the table when the session ends.
 
 ## Notes
 

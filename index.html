@@ -1587,12 +1587,12 @@ $('#botx').addEventListener('click',()=>{document.body.classList.remove('botopen
 $('#botform').addEventListener('submit',e=>{e.preventDefault();const v=$('#bot-in').value;$('#bot-in').value='';botAsk(v)});
 
 /* ---------- web linking: players join the DM by table code (outside Claude), relayed over public MQTT brokers ---------- */
-const WEB=!CLD?.use,BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const WEB=!CLD?.use,BROKERS=[['wss://public.cloud.shiftr.io',{username:'public',password:'public'}],['wss://mqtt.eclipseprojects.io/mqtt',{}],['wss://broker.emqx.io:8084/mqtt',{}],['wss://broker.hivemq.com:8884/mqtt',{}]];
 let mq=[],hostId='',hostState='',joinCode='',seenAt={},rollSeen=new Set(),hbT=0,waitT=0;
 const joinUrl=c=>`${location.origin}${location.pathname}?join=${c.code}`,topic=code=>`hq1/${String(code).toLowerCase()}/`;
 function loadMq(){return new Promise((res,rej)=>{if(window.mqtt)return res();const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.1/mqtt.min.js';sc.onload=()=>res();sc.onerror=()=>rej({message:'The connection library could not load. Check your internet and try again.'});document.head.append(sc)})}
 function mqClose(){mq.forEach(c=>{try{c.end(true)}catch{}});mq=[];clearInterval(hbT)}
-function mqOpen(onConnect,onMsg){mqClose();mq=BROKERS.map(u=>{const c=mqtt.connect(u,{clientId:'hq'+rid()+rid(),clean:true,reconnectPeriod:4000,connectTimeout:12000,keepalive:30});c.on('connect',()=>onConnect(c));c.on('message',(t,pl)=>{let d;try{d=JSON.parse(pl.toString())}catch{return}if(d&&typeof d==='object')onMsg(t,d)});c.on('error',()=>{});return c})}
+function mqOpen(onConnect,onMsg){mqClose();mq=BROKERS.map(([u,o])=>{const c=mqtt.connect(u,{...o,clientId:'hq'+rid()+rid(),clean:true,reconnectPeriod:5000,connectTimeout:12000,keepalive:30});c.on('connect',()=>onConnect(c));c.on('message',(t,pl)=>{let d;try{d=JSON.parse(pl.toString())}catch{return}if(d&&typeof d==='object')onMsg(t,d)});c.on('error',()=>{});return c})}
 function mqPub(t,o,retain){const m=JSON.stringify(o);let n=0;mq.forEach(c=>{if(c.connected){c.publish(t,m,{qos:retain?1:0,retain:!!retain});n++}});return n}
 const mqUp=()=>mq.some(c=>c.connected);
 function gotRoll(r){if(!r||typeof r!=='object'||!r.id||rollSeen.has(r.id)||r.from===me)return;rollSeen.add(r.id);if(rollSeen.size>200)rollSeen=new Set([...rollSeen].slice(-80));onRoll(r)}
@@ -1611,7 +1611,7 @@ async function webTable(act){const c=cur;if(act==='open'){Object.values(camps).f
 function webShareHTML(c){if(!c.shared)return`<p class="note" style="margin-top:0">Run the game with your players on their own phones. Open the table to get a code and a link they can join with. You will see their hit points, spell slots and rolls as they play.</p><button type="button" class="pri" data-tb="open">Open the table to players</button>`;
  if(hostId!==c.id)hostTable(c);const now=Date.now(),names=Object.keys(seenAt).filter(u=>now-seenAt[u]<70000).map(u=>c.party.find(q=>q.id===plays[u]?.pc)?.name||'Someone choosing a character');
  return`<p style="margin:0 0 4px" class="note">Table code</p><p style="font:700 34px Cinzel,serif;letter-spacing:.12em;margin:0 0 6px;color:#fff;text-shadow:0 0 14px var(--arc)">${esc(c.code||'')}</p>
- <p class="note" style="margin:0 0 8px">${hostState==='open'?'The table is open.':hostState==='failed'?'The table could not connect. Check your internet; it keeps trying.':'Opening the table…'} Players go to this page, tap Join a game and enter the code, or use the link or QR code below. Keep this page open while you play.</p>
+ <p class="note" style="margin:0 0 8px">${hostState==='open'?`The table is open (${mq.filter(c=>c.connected).length} of ${mq.length} relays connected).`:hostState==='failed'?'The table could not connect. Check your internet; it keeps trying.':'Opening the table…'} Players go to this page, tap Join a game and enter the code, or use the link or QR code below. Keep this page open while you play.</p>
  <p style="margin:0 0 10px"><b style="font-family:Cinzel,serif;color:var(--arc)">Connected (${names.length}):</b> ${esc(names.join(', ')||'nobody yet')}</p>
  <p class="note" style="overflow-wrap:anywhere;margin:0 0 8px">${esc(joinUrl(c))}</p>${qrSvg(joinUrl(c),'Players can point a phone camera at this code to join.')}
  <div class="f1"><label for="arv">New narration</label><select id="arv"><option value="0" ${!c.autoReveal?'selected':''}>Stays private until I reveal it</option><option value="1" ${c.autoReveal?'selected':''}>Is shown to players at once</option></select></div><div class="bar" style="margin-top:0"><button type="button" class="pri" data-tb="copy">Copy join link</button><button type="button" data-tb="close">Close the table</button></div>`}
